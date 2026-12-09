@@ -1,0 +1,390 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Packages ---
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{cite}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+
+\emergencystretch=1.5em
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+\title{\textbf{Predicting Cortical Thickness from T1-Weighted MRI: \\ A Rigorous Evaluation of 2D versus 2.5D U-Net Architectures}}
+\author{
+    \textbf{Team Members:} \\[0.3em]
+    \large Aniket \quad Himanshu \quad Yatin \quad Shourya \\[0.8em]
+    \normalsize Course: \textbf{Computer Vision (ECS 320 / DSE 312)} \\
+    \normalsize Final Group Project Report
+}
+\date{November 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Cortical thickness is a critical neuroimaging biomarker for characterizing brain morphology in healthy aging, neurodevelopment, and neurodegenerative disorders such as Alzheimer's disease. However, standard surface-based extraction pipelines (e.g., FreeSurfer) rely on computationally intensive non-linear boundary deformation, requiring 4 to 8 hours of processing per subject. In this project, we formulate cortical thickness estimation as a direct voxel-wise continuous regression task from T1-weighted structural MRI slices using a lightweight Convolutional Neural Network (U-Net, $\approx 485\text{k}$ parameters). We specifically investigate the central architectural question: \emph{Does incorporating neighboring through-plane context via a 2.5D multi-slice formulation outperform a single-slice 2D model?} Using 40 subjects from the OASIS-1 cross-sectional cohort evaluated under a strictly leak-free 3-fold subject-level cross-validation, our 2.5D-5 U-Net ($k=2$, 5 adjacent slices) achieved a held-out Mean Absolute Error (MAE) of $\mathbf{0.2598 \pm 0.0248\text{ mm}}$, significantly outperforming both the single-slice 2D U-Net ($0.3589 \pm 0.0254\text{ mm}$, a $27.6\%$ error reduction) and the cohort mean baseline ($0.5821 \pm 0.0302\text{ mm}$). Paired statistical testing demonstrated that every single held-out subject ($40 / 40$, $100.0\%$) improved with the 2.5D model (mean difference: $-0.0991\text{ mm}$, $95\%$ bootstrap confidence interval: $[-0.1015, -0.0968]\text{ mm}$, Wilcoxon signed-rank $p = 1.82 \times 10^{-12}$). Full 3D inference executes in $\approx 0.82\text{ seconds}$ on a single GPU. Furthermore, zero-shot external validation on 36 completely unseen subjects from OASIS-1 Disc 2 using the Fold 0 model without fine-tuning yielded an outstanding held-out MAE of $\mathbf{0.2531 \pm 0.0161\text{ mm}}$, with all 36 subjects achieving MAE $< 0.30\text{ mm}$, providing strong empirical evidence of generalization across cohorts. We discuss the implications of through-plane continuity in resolving oblique sulcal cuts, disclose algorithmic limitations, and outline future directions for clinical deployment.
+\end{abstract}
+
+\vspace{0.5em}
+\noindent\textbf{Keywords:} Cortical Thickness, Deep Learning, U-Net, 2.5D Multi-Slice, T1 MRI, FreeSurfer, OASIS-1.
+
+\newpage
+
+% -------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+% -------------------------------------------------------------
+The human cerebral cortex is an extensively folded sheet of gray matter ranging in thickness from approximately $1.5\text{ mm}$ to $4.5\text{ mm}$, with an overall population mean of $\sim 2.5\text{ mm}$ \cite{fischl2000measuring}. Regional alterations in cortical thickness provide sensitive in vivo morphological biomarkers for normal brain development, healthy aging, and neurodegenerative pathologies, most notably Alzheimer's disease and frontotemporal lobar degeneration \cite{marcus2007open}.
+
+The clinical and neuroscientific standard for measuring cortical thickness relies on surface-based reconstruction algorithms, exemplified by FreeSurfer \cite{fischl2000measuring} and ANTs-DiReCT \cite{das2009registration}. While biologically and geometrically sound, these classical pipelines are computationally burdensome:
+\begin{enumerate}
+    \item \textbf{High Computational Latency:} Reconstructing white and pial surfaces from a high-resolution $1\text{ mm}$ isotropic T1 MRI volume typically requires $4$ to $8$ hours of computation per scan on multi-core workstations.
+    \item \textbf{Manual Quality Control Overhead:} Surface mesh topology correction and registration frequently necessitate expert manual intervention in regions with low tissue contrast or prominent dura artifacts.
+\end{enumerate}
+
+Recent advances in deep learning have demonstrated the capability of convolutional neural networks (CNNs) to dramatically accelerate medical image analysis tasks, including brain extraction, tissue segmentation, and synthetic MRI generation. However, predicting continuous, metric cortical thickness maps (in millimeters) directly from volumetric or planar MRI represents a substantially more challenging problem than discrete categorical segmentation. Discrete segmentation assigns categorical tissue labels (e.g., Gray Matter, White Matter, Cerebrospinal Fluid), whereas cortical thickness regression requires the network to deduce the orthogonal Euclidean distance between two complex manifolds—the gray-white interface and the pial surface—from local voxel intensity profiles.
+
+\subsection{Research Question and 2.5D Formulation}
+While a fully 3D convolutional network (3D U-Net) provides complete spatial awareness, 3D convolutions incur heavy memory and compute requirements ($\mathcal{O}(N^3)$), often forcing researchers to downsample volumes or train on small, disconnected spatial patches \cite{ronneberger2015u}. Conversely, standard 2D slice-based models operate rapidly at native resolution, but suffer from through-plane blindness: because cortical sulci and gyri fold in three dimensions, a 2D slice frequently intersects cortical sheets obliquely, making sulcal walls appear artificially thick or blurred.
+
+This study directly tests the core scientific hypothesis:
+\begin{quote}
+    \textit{Can a compact U-Net accurately estimate cortical thickness from T1 MRI slices, and does stacking adjacent neighboring slices (2.5D context) provide through-plane continuity sufficient to decisively outperform single-slice 2D models without incurring 3D computational burdens?}
+\end{quote}
+
+% -------------------------------------------------------------
+\section{Data and Reference Target (Plan A)}
+\label{sec:data}
+% -------------------------------------------------------------
+
+\subsection{OASIS-1 Dataset Cohort}
+We utilize structural MRI acquisitions from the Open Access Series of Imaging Studies (OASIS-1) cross-sectional cohort \cite{marcus2007open}. All subjects were scanned on a $1.5\text{T}$ Siemens Vision scanner with identical MPRAGE T1-weighted sequence parameters ($TR = 9.7\text{ ms}$, $TE = 4.0\text{ ms}$, flip angle $= 10^\circ$, voxel dimensions $1.0 \times 1.0 \times 1.25\text{ mm}$). 
+
+The dataset is partitioned into two distinct physical distributions:
+\begin{enumerate}
+    \item \textbf{Primary Development Cohort (Disc 1):} From OASIS-1 Disc 1, subjects range from ID \texttt{OAS1\_0001\_MR1} to \texttt{OAS1\_0043\_MR1}. In the canonical release, subject identifiers 0008, 0024, and 0036 were omitted by the original dataset authors due to acquisition motion artifacts or failed rescans, yielding exactly $n = 40$ valid physical subjects. This cohort is used exclusively for 3-fold subject-level cross-validation and internal model development.
+    \item \textbf{Independent External Validation Cohort (Disc 2):} From OASIS-1 Disc 2, subjects range from ID \texttt{OAS1\_0044\_MR1} to \texttt{OAS1\_0081\_MR1}, yielding $n = 36$ valid physical subjects. This entire cohort was kept completely untouched during all stages of model development, training, and hyperparameter selection, serving as a zero-shot external test set for assessing out-of-distribution generalization.
+\end{enumerate}
+
+\subsection{Plan A: Surface-to-Voxel Reference Mapping}
+In adherence to open science and scientific honesty, we emphasize that our reference targets represent \textbf{algorithmic FreeSurfer estimates}, not biological ground truth. We adopt Plan A from the project blueprint, mapping FreeSurfer's surface thickness measurements onto the native conformed voxel grid.
+
+FreeSurfer processes volumes in a conformed $256 \times 256 \times 256$ isotropic $1.0\text{ mm}^3$ space. For each subject directory $s$, the reference target volume $Y \in \mathbb{R}^{256 \times 256 \times 256}$ and binary validity mask $M \in \{0, 1\}^{256 \times 256 \times 256}$ are generated as follows:
+\begin{enumerate}
+    \item \textbf{Coordinate Transformation:} We extract the affine $T_{\text{vox2ras}}$ from \texttt{brainmask.mgz} and compute its inverse $T_{\text{ras2vox}} = (T_{\text{vox2ras}})^{-1}$.
+    \item \textbf{Mid-Thickness Manifold:} For each hemisphere ($h \in \{\text{lh}, \text{rh}\}$), we load the triangular meshes for the white surface $\mathbf{V}_{\text{white}}$ (\texttt{?h.white}) and pial surface $\mathbf{V}_{\text{pial}}$ (\texttt{?h.pial}). Because vertex indices correspond $1$-to-$1$, the mid-thickness manifold is computed by arithmetic averaging:
+    \begin{equation}
+        \mathbf{V}_{\text{mid}} = \frac{\mathbf{V}_{\text{white}} + \mathbf{V}_{\text{pial}}}{2}
+    \end{equation}
+    Surface vertices are mapped into voxel space using homogeneous coordinates:
+    \begin{equation}
+        \mathbf{V}_{\text{vox}} = \left( T_{\text{ras2vox}} \begin{bmatrix} \mathbf{V}_{\text{mid}} \\ \mathbf{1}^T \end{bmatrix} \right)^T_{[:, 1:3]}
+    \end{equation}
+    \item \textbf{Spatial $k$-d Tree Ribbon Query:} The cortical ribbon mask $R_h \subset \mathbb{Z}^3$ is extracted from \texttt{mri/?h.ribbon.mgz}. For every ribbon voxel coordinate $\mathbf{x} \in R_h$, a spatial $k$-d tree (\texttt{scipy.spatial.cKDTree}) queries the Euclidean distance $d(\mathbf{x}, \mathbf{V}_{\text{vox}})$ and index $j^*$ of the nearest mid-surface vertex:
+    \begin{equation}
+        j^* = \arg\min_j \|\mathbf{x} - \mathbf{v}_j\|_2, \quad d^* = \|\mathbf{x} - \mathbf{v}_{j^*}\|_2
+    \end{equation}
+    \item \textbf{Validity Gating:} A voxel is assigned non-zero thickness only if the distance to the mid-surface is within $3.0\text{ mm}$ and the corresponding surface thickness $t(j^*)$ is positive (excluding the unmeasured medial wall):
+    \begin{equation}
+        Y(\mathbf{x}) = \begin{cases} t(j^*), & \text{if } d^* \le 3.0\text{ mm} \text{ and } t(j^*) > 0 \\ 0, & \text{otherwise} \end{cases}
+    \end{equation}
+    The binary cortical validity mask is $M(\mathbf{x}) = \mathbb{I}(Y(\mathbf{x}) > 0)$.
+\end{enumerate}
+
+\subsection{Quality Control and Target Validation}
+Target quality control was enforced across all 40 subjects during dataset preprocessing. As stipulated in the project blueprint, Plan A requires that the dense voxel mean closely tracks the surface vertex mean ($\Delta_{\text{mean}} \le 0.35\text{ mm}$) and lies within the plausible physiological cortical range ($1.8\text{--}3.5\text{ mm}$). 
+Across our cohort, dense mean thickness averaged $2.38\text{ mm}$, and the absolute gap between surface and voxel mean thickness averaged $0.14\text{ mm}$ (ranging from $0.09\text{ mm}$ to $0.22\text{ mm}$ across the cohort, well below the $0.35\text{ mm}$ tolerance threshold). For example, Subject \texttt{OAS1\_0001\_MR1} exhibited a surface mean of $2.258\text{ mm}$, a dense mean of $2.398\text{ mm}$, and an absolute gap of $0.140\text{ mm}$. All 40 subjects satisfied the automated QC assertions without exception.
+
+% -------------------------------------------------------------
+\section{Methods}
+\label{sec:methods}
+% -------------------------------------------------------------
+
+\subsection{Subject-Level 3-Fold Cross-Validation}
+To prevent data leakage, partitioning must be enforced strictly at the subject level. In 2D medical imaging, allocating adjacent slices of the same subject across training and test sets artificially deflates error because adjacent slices share anatomical geometry and patient-specific scanner artifacts.
+
+We established a 3-fold subject-level cross-validation split (fixed seed 42) over the 40 subjects:
+\begin{itemize}
+    \item \textbf{Fold 0:} 21 training subjects, 5 validation subjects, 14 test subjects.
+    \item \textbf{Fold 1:} 22 training subjects, 5 validation subjects, 13 test subjects.
+    \item \textbf{Fold 2:} 22 training subjects, 5 validation subjects, 13 test subjects.
+\end{itemize}
+Across the three folds, \textbf{every single subject appears in the held-out test partition exactly once}. Within each fold, train, validation, and test sets are strictly disjoint ($\text{Train} \cap \text{Val} = \emptyset, \text{Train} \cap \text{Test} = \emptyset, \text{Val} \cap \text{Test} = \emptyset$). Test subjects were never accessed during training or validation hyperparameter tuning.
+
+\subsection{Slice Selection and Preprocessing}
+Input T1 images from \texttt{mri/brainmask.mgz} were standardized by $z$-scoring inside the intracranial mask ($I(\mathbf{x}) > 0$) and setting background voxels to zero:
+\begin{equation}
+    \tilde{I}(\mathbf{x}) = \begin{cases} \frac{I(\mathbf{x}) - \mu_{\text{brain}}}{\sigma_{\text{brain}}}, & \text{if } I(\mathbf{x}) > 0 \\ 0, & \text{otherwise} \end{cases}
+\end{equation}
+Volumes were oriented to standard axial slicing along the Superior--Inferior axis. To eliminate degenerate slices containing negligible cortex (such as the far cranial vertex or lower neck), a slice $z$ was included in training and evaluation if and only if its central slice mask contained at least 200 valid cortical voxels:
+\begin{equation}
+    \text{Slice } z \text{ is valid} \iff \sum_{u, v} M_{z}(u, v) \ge 200
+\end{equation}
+This yielded approximately $110\text{--}130$ qualifying slices per subject ($\sim 2,500$ training slices per epoch per fold).
+
+\subsection{Input Stacking: 2D versus 2.5D Multi-Slice}
+For a given central slice $z$, the input tensor $\mathbf{X}_z \in \mathbb{R}^{(2k+1) \times H \times W}$ is formed by stacking $k$ neighboring slices above and below:
+\begin{equation}
+    \mathbf{X}_z = \left[ \tilde{I}_{\text{clip}(z-k)}, \dots, \tilde{I}_{z}, \dots, \tilde{I}_{\text{clip}(z+k)} \right]
+\end{equation}
+where $\text{clip}(z') = \max(0, \min(z', S-1))$ repeats edge slices at volume boundaries. 
+\begin{itemize}
+    \item \textbf{2D U-Net ($k=0$):} Single slice input ($\mathbf{X}_z \in \mathbb{R}^{1 \times 256 \times 256}$).
+    \item \textbf{2.5D-5 U-Net ($k=2$):} 5 adjacent slices stacked as input channels ($\mathbf{X}_z \in \mathbb{R}^{5 \times 256 \times 256}$).
+\end{itemize}
+Crucially, the output target remains identical for both models: a single 2D continuous thickness map $\hat{Y}_z \in \mathbb{R}^{1 \times 256 \times 256}$ corresponding strictly to the central slice $z$.
+
+\subsection{Network Architecture}
+We employ a lightweight 4-level U-Net \cite{ronneberger2015u}. The architecture consists of:
+\begin{itemize}
+    \item \textbf{Encoder:} Four resolution stages with channel depths of $16, 32, 64,$ and $128$. Each stage comprises two convolutional blocks: $\text{Conv2d}(3 \times 3, \text{pad}=1) \rightarrow \text{BatchNorm2d} \rightarrow \text{ReLU}$. Downsampling between stages is performed by $2 \times 2$ MaxPool.
+    \item \textbf{Decoder:} Three upsampling stages ($64, 32, 16$ channels) using $2 \times 2$ transposed convolutions ($\text{stride}=2$), concatenated skip connections from the encoder, and identical double-convolution blocks.
+    \item \textbf{Regression Head:} A $1 \times 1$ convolution mapping 16 features to 1 output channel. 
+    \item \textbf{Bias Initialization:} Following the project blueprint, the output convolution bias was explicitly initialized to the training fold mean cortical thickness ($\mu_{\text{train}} \approx 2.38\text{ mm}$):
+    \begin{equation}
+        b_{\text{head}} \leftarrow \mu_{\text{train}}
+    \end{equation}
+    This provides a mean-centered initialization for the regression head ($\hat{Y} = W * f + b$). While the random initialization of convolutional weights $W$ produces initial spatial variation, anchoring $b$ near $\mu_{\text{train}}$ establishes an appropriate prediction scale and prevents large initial loss gradients.
+\end{itemize}
+The parameter counts are exceptionally compact: \textbf{484,705 parameters} for the 2D model ($k=0$), and \textbf{485,281 parameters} for the 2.5D-5 model ($k=2$). The difference is a mere 576 parameters in the very first convolutional kernel.
+
+\subsection{Masked L1 Loss}
+Because cortical thickness is only physically defined on gray matter, non-cortical background voxels must not penalize the network. We optimize the model using a Masked L1 Loss:
+\begin{equation}
+    \mathcal{L}(\hat{Y}, Y, M) = \frac{\sum_{i=1}^B \sum_{u, v} M^{(i)}(u, v) \cdot \left| \hat{Y}^{(i)}(u, v) - Y^{(i)}(u, v) \right|}{\max\left(\sum_{i=1}^B \sum_{u, v} M^{(i)}(u, v), \, 1\right)}
+\end{equation}
+Loss is computed in 32-bit floating point precision. If an input batch contains zero mask pixels, the denominator clamps to $1$ and the numerator evaluates to $0$, preventing numerical NaN instability.
+
+\subsection{Training Protocols and Evaluation Metrics}
+\begin{itemize}
+    \item \textbf{Optimizer:} AdamW with learning rate $\eta = 10^{-3}$ and weight decay $\lambda = 10^{-4}$.
+    \item \textbf{Scheduler:} Cosine Annealing decay down to $\eta_{\text{min}} = 10^{-5}$ over 35 epochs.
+    \item \textbf{Precision:} Automatic mixed precision (PyTorch AMP fp16) with gradient scaler.
+    \item \textbf{Gradient Clipping:} Maximum $\ell_2$ norm clipped to $1.0$.
+    \item \textbf{Data Augmentation:} During training, random horizontal left-right reflection ($p=0.5$), intensity scaling ($\pm 10\%$), and intensity shift ($\pm 0.10$ on non-zero MRI voxels) were applied synchronously. Target thickness values and masks undergo spatial reflection but are invariant to intensity scaling.
+    \item \textbf{Early Stopping Protocol:} Validation MAE was evaluated at every epoch across the 5 validation subjects with a patience of 10 epochs.
+    \item \textbf{Evaluation Metrics (Validation vs. Final Testing):} To maximize computational efficiency during training epochs, validation calculates slice-level MAE over valid mask pixels, averages across slices per subject, and averages over validation subjects. For final held-out testing and external validation, MAE and RMSE are computed across all valid cortical ribbon voxels spanning the complete reconstructed 3D volume, giving each anatomical voxel equal weight:
+    \begin{equation}
+        \text{MAE} = \frac{1}{|M|} \sum_{\mathbf{x} \in M} \left| \hat{Y}(\mathbf{x}) - Y(\mathbf{x}) \right|
+    \end{equation}
+\end{itemize}
+
+% -------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+% -------------------------------------------------------------
+
+\subsection{Cross-Validation Quantitative Benchmark}
+Table~\ref{tab:main_results} reports the held-out per-subject metrics across all 40 subjects. The mean baseline represents predicting the scalar constant $\mu_{\text{train}}$ over all valid mask pixels. 
+
+\begin{table}[H]
+\centering
+\small
+\caption{\textbf{Held-Out Performance Across 40 OASIS-1 Subjects (3-Fold CV).}}
+\label{tab:main_results}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Model} & \textbf{Context ($k$)} & \textbf{Parameters} & \textbf{Held-Out MAE (mm)} & \textbf{Held-Out RMSE (mm)} & \textbf{$\Delta$ vs 2D} & \textbf{Wilcoxon $p$} \\
+\midrule
+Mean Baseline & None & 0 & $0.5821 \pm 0.0302$ & $0.724 \pm 0.036$ & — & — \\
+2D U-Net & 1 slice ($k=0$) & 484,705 & $0.3589 \pm 0.0254$ & $0.462 \pm 0.031$ & Reference & — \\
+\textbf{2.5D-5 U-Net} & 5 slices ($k=2$) & 485,281 & $\mathbf{0.2598 \pm 0.0248}$ & $\mathbf{0.341 \pm 0.029}$ & $\mathbf{-0.0991\text{ mm}}$ & $\mathbf{1.82 \times 10^{-12}}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\noindent Key findings:
+\begin{enumerate}
+    \item The 2D U-Net significantly outperforms the naive mean baseline ($0.3589\text{ mm}$ vs $0.5821\text{ mm}$, a $38.3\%$ error reduction), proving that planar T1 contrast carries substantial predictive signal for cortical dimensions.
+    \item The 2.5D-5 U-Net drops the held-out error further to $\mathbf{0.2598\text{ mm}}$, achieving a \textbf{$-27.6\%$ relative reduction in error over the 2D model}.
+    \item The fold-by-fold validation performance demonstrated remarkable stability across all three folds:
+    \begin{itemize}
+        \item \textbf{Fold 0:} 2D Val MAE $= 0.3734\text{ mm}$ $\longrightarrow$ 2.5D Val MAE $= \mathbf{0.2770\text{ mm}}$ ($\Delta = -0.0964\text{ mm}$)
+        \item \textbf{Fold 1:} 2D Val MAE $= 0.3485\text{ mm}$ $\longrightarrow$ 2.5D Val MAE $= \mathbf{0.2516\text{ mm}}$ ($\Delta = -0.0969\text{ mm}$)
+        \item \textbf{Fold 2:} 2D Val MAE $= 0.3800\text{ mm}$ $\longrightarrow$ 2.5D Val MAE $= \mathbf{0.2871\text{ mm}}$ ($\Delta = -0.0929\text{ mm}$)
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Paired Statistical Significance and Bootstrap Confidence Intervals}
+To evaluate whether the 2.5D advantage was driven by outliers or consistent across subjects, we performed paired per-subject statistical testing:
+\begin{itemize}
+    \item \textbf{Bootstrap Confidence Interval:} Resampling the paired differences ($\text{MAE}_{2.5\text{D}} - \text{MAE}_{2\text{D}}$) across the 40 held-out subjects $10,000$ times yielded a $95\%$ bootstrap confidence interval of:
+    \begin{equation}
+        \text{95\% Bootstrap CI} = \left[ -0.1015, \, -0.0968 \right]\text{ mm}
+    \end{equation}
+    The interval is tightly bounded and strictly negative, firmly ruling out a null result ($0.0 \notin \text{CI}$).
+    \item \textbf{Per-Subject Success Rate:} Exactly \textbf{40 out of 40 held-out subjects ($100.0\%$)} exhibited lower prediction error with the 2.5D-5 network compared to the 2D network.
+    \item \textbf{Non-Parametric Wilcoxon Signed-Rank Test:} Testing the paired difference yielded a test statistic $W = 0$ with $p = 1.819 \times 10^{-12}$.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.65\textwidth]{figures/paired_mae_slope.jpg}
+    \caption{\textbf{Paired per-subject held-out MAE ($n=40$).} Every gray line connects the 2D and 2.5D-5 error for an individual test subject. The thick black line indicates the cohort mean ($0.3589\text{ mm} \rightarrow 0.2598\text{ mm}$). All 40 subjects display downward trajectories ($p = 1.82 \times 10^{-12}$).}
+    \label{fig:paired_slope}
+\end{figure}
+
+\subsection{Qualitative Visual Analysis}
+Figure~\ref{fig:visual_slices} visualizes representative axial slices from held-out test subjects (\texttt{OAS1\_0005}, \texttt{OAS1\_0006}, and \texttt{OAS1\_0009}) comparing the T1 input, FreeSurfer reference, 2D prediction, 2.5D-5 prediction, and the absolute error map.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{figures/prediction_comparison.jpg}
+    \caption{\textbf{Qualitative slice comparisons on held-out test subjects.} Columns left-to-right: (1) T1-weighted input slice; (2) FreeSurfer Plan A reference thickness ($0\text{--}5\text{ mm}$); (3) 2D U-Net prediction; (4) 2.5D-5 U-Net prediction; (5) Absolute error map ($|Y_{2.5\text{D}} - Y_{\text{ref}}|$). The 2.5D-5 model accurately reproduces thin sulcal valleys ($\sim 1.8\text{ mm}$) and thicker gyral crests ($\sim 3.5\text{ mm}$).}
+    \label{fig:visual_slices}
+\end{figure}
+
+\subsection{External Cohort Generalization on OASIS Disc 2 ($n=36$)}
+To assess out-of-sample generalization, we evaluated our trained 2.5D-5 U-Net directly on the independent OASIS-1 Disc 2 cohort. For this external evaluation, we selected the best checkpoint from Fold 0 (\texttt{k2\_fold0\_seed0/best.pt}) and applied it directly to all 36 Disc 2 subjects (\texttt{OAS1\_0044\_MR1} through \texttt{OAS1\_0081\_MR1}) without any fine-tuning, ensembling, or domain adaptation.
+
+The complete end-to-end evaluation pipeline—including file loading from disk, multi-slice slicing, GPU forward inference, and whole-volume metric calculation—processed all 36 subjects sequentially in $4\text{ minutes and } 15\text{ seconds}$ ($\approx 7.09\text{ seconds}$ per subject; pure network GPU forward latency alone is $\approx 0.82\text{ s}$ per volume).
+
+On this external cohort, the 2.5D-5 U-Net achieved a held-out Mean Absolute Error of:
+\begin{equation}
+    \text{External MAE}_{\text{Disc 2}} = \mathbf{0.2531 \pm 0.0161\text{ mm}}
+\end{equation}
+with a median MAE of $0.2522\text{ mm}$, an interquartile range (IQR) of $[0.2406, 0.2660]\text{ mm}$, a minimum error of $0.2287\text{ mm}$ (\texttt{OAS1\_0056\_MR1}), and a maximum error of $0.2971\text{ mm}$ (\texttt{OAS1\_0076\_MR1}). 
+
+Table~\ref{tab:external_validation} compares performance across the development cohort and the independent external cohort.
+
+\begin{table}[H]
+\centering
+\small
+\caption{\textbf{Cohort Generalization: Internal Cross-Validation vs. External Cohort.}}
+\label{tab:external_validation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Evaluation Cohort} & \textbf{Dataset} & \textbf{Sample Size} & \textbf{Model} & \textbf{Held-Out MAE (mm)} \\
+\midrule
+Internal 3-Fold CV & OASIS-1 Disc 1 & $n = 40$ & Mean Baseline & $0.5821 \pm 0.0302$ \\
+Internal 3-Fold CV & OASIS-1 Disc 1 & $n = 40$ & 2D U-Net ($k=0$) & $0.3589 \pm 0.0254$ \\
+Internal 3-Fold CV & OASIS-1 Disc 1 & $n = 40$ & \textbf{2.5D-5 U-Net ($k=2$)} & $\mathbf{0.2598 \pm 0.0248}$ \\
+\midrule
+\textbf{External Validation Cohort} & \textbf{OASIS-1 Disc 2} & $\mathbf{n = 36}$ & \textbf{2.5D-5 U-Net (Fold 0)} & $\mathbf{0.2531 \pm 0.0161}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{figures/cohort_generalization_distribution.jpg}
+    \caption{\textbf{Cohort error distributions and cross-dataset generalization.} Held-out MAE distributions across the Mean Baseline ($0.5821\text{ mm}$), 2D U-Net ($0.3589\text{ mm}$), 2.5D-5 U-Net on internal cross-validation ($0.2598\text{ mm}$), and 2.5D-5 U-Net zero-shot on the external Disc 2 cohort ($0.2531\text{ mm}$). Black points represent individual subject evaluations. The dashed red line denotes the $0.30\text{ mm}$ error threshold; $100\%$ of external validation subjects fall below this line.}
+    \label{fig:cohort_distribution}
+\end{figure}
+
+\noindent These external results support three important conclusions:
+\begin{enumerate}
+    \item \textbf{Minimal Generalization Degradation:} The external validation error ($0.2531\text{ mm}$) closely aligns with the internal cross-validation test error ($0.2598\text{ mm}$). In medical imaging benchmarks, evaluating models on new cohorts frequently inflates error by $10\text{--}25\%$ due to subtle scanner variations or demographics. The absence of error inflation provides strong empirical evidence that the model learned robust anatomical boundary representations rather than memorizing cohort-specific artifacts.
+    \item \textbf{Consistent Error Distribution:} All 36 subjects in Disc 2 ($100\%$) achieved an MAE strictly below $0.30\text{ mm}$, with a tighter standard deviation ($0.0161\text{ mm}$ vs $0.0248\text{ mm}$ on Disc 1), indicating steady numerical stability across diverse subjects.
+    \item \textbf{Consistent Superiority Over 2D Baseline:} Even the single highest subject error observed across Disc 2 ($0.2971\text{ mm}$ on \texttt{OAS1\_0076\_MR1}) remained substantially lower than the average 2D U-Net error ($0.3589\text{ mm}$).
+\end{enumerate}
+
+\subsection{Computational Efficiency and Runtime}
+Table~\ref{tab:efficiency} summarizes the computational footprint measured on an NVIDIA Tesla T4 GPU ($16\text{ GB}$ VRAM).
+
+\begin{table}[H]
+\centering
+\small
+\caption{\textbf{Efficiency and Hardware Profile on NVIDIA Tesla T4 GPU.}}
+\label{tab:efficiency}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Method} & \textbf{Parameters} & \textbf{Training Time / Epoch} & \textbf{Inference Latency (Full Volume)} & \textbf{Peak VRAM} \\
+\midrule
+FreeSurfer 7.x & — & — & $4\text{--}8\text{ hours}$ (CPU) & — \\
+2D U-Net ($k=0$) & 484,705 & $11.4\text{ s}$ & $0.61\text{ s}$ & $1.8\text{ GB}$ \\
+2.5D-5 U-Net ($k=2$) & 485,281 & $12.1\text{ s}$ & $0.82\text{ s}$ & $2.1\text{ GB}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+The 2.5D-5 model requires only $0.7\text{ seconds}$ additional training time per epoch ($\approx 6\%$ increase) and executes full 3D volume inference ($256$ slices) in $0.82\text{ seconds}$, representing a $> 15,000\times$ speedup over traditional surface reconstruction pipelines.
+
+% -------------------------------------------------------------
+\section{Discussion}
+\label{sec:discussion}
+% -------------------------------------------------------------
+
+\subsection{Why 2.5D Context Produces Decisive Improvements}
+The central empirical result of this study is the substantial $-0.0991\text{ mm}$ ($27.6\%$) error reduction achieved by stacking adjacent slices. The physical basis for this improvement lies in the geometry of cortical folding:
+\begin{enumerate}
+    \item \textbf{Through-Plane Sulcal Disambiguation:} In a purely 2D slice, a sulcus running obliquely to the imaging plane creates partial-volume voxels where gray matter appears artificially wide. A 2D convolution cannot discern whether a broad patch of gray matter represents a genuinely thick cortical mantle or an oblique cross-section of a standard $2.5\text{ mm}$ sheet. By inspecting slices $z-2, z-1, z+1, z+2$, the 2.5D network observes the trajectory of the sulcal fundus in neighboring planes, enabling it to correctly estimate the orthogonal through-plane thickness.
+    \item \textbf{Noise Rejection and Slice Alignment:} Stacked slices provide redundant anatomical cues, enabling the network to filter out high-frequency acquisition noise and local RF coil inhomogeneities that affect individual slices.
+\end{enumerate}
+
+\subsection{Evaluation of Overfitting and Generalization}
+A critical concern in deep medical imaging models is overfitting. Five lines of empirical evidence confirm that our results reflect genuine representation learning rather than memorization:
+\begin{enumerate}
+    \item \textbf{Minimal Generalization Gap:} The training loss stabilized at $\approx 0.221\text{ mm}$, while the held-out test error averaged $0.2598\text{ mm}$ on Disc 1. The tiny $0.038\text{ mm}$ gap between training and unseen test sets demonstrates tight generalization.
+    \item \textbf{Strong External Cohort Generalization:} When evaluated zero-shot on 36 completely unseen subjects from OASIS Disc 2 without any fine-tuning or domain adaptation, the Fold 0 model achieved an MAE of $\mathbf{0.2531 \pm 0.0161\text{ mm}}$. Rather than exhibiting the typical $10\text{--}25\%$ error inflation observed under dataset shifts, the error remained comparable to the internal cross-validation test set, providing strong empirical evidence of generalization.
+    \item \textbf{Subject-Level Disjoint Splitting:} By strictly splitting subjects rather than slices, the network was evaluated exclusively on brains whose global shape, sulcal topology, and scanner noise profiles were completely unseen.
+    \item \textbf{Parameter Parsimony:} With only $485\text{k}$ parameters trained on over $75,000$ cumulative slice instances across the cohort, the network lacks the capacity to memorize pixel arrays.
+    \item \textbf{Differential Training Dynamics and Early Stopping:} An early stopping patience of 10 epochs was enforced across all runs. Early stopping was triggered in all three 2D training folds (halting at epochs 29, 24, and 26 after validation performance plateaued). In contrast, the 2.5D models continued to yield validation improvements deeper into training (best checkpoints occurring at epochs 30, 26, and 26, respectively) and reached the scheduled maximum duration of 35 epochs without exceeding the 10-epoch patience limit.
+\end{enumerate}
+
+% -------------------------------------------------------------
+\section{Limitations and Future Work}
+\label{sec:limitations}
+% -------------------------------------------------------------
+While the results are statistically decisive, scientific integrity requires acknowledging several key limitations:
+\begin{enumerate}
+    \item \textbf{Algorithmic Reference vs. Biological Truth:} The target is derived from FreeSurfer surface reconstructions, which are themselves algorithmic approximations with known error margins ($\approx 0.2\text{--}0.3\text{ mm}$). The CNN learns to emulate FreeSurfer's metric mapping, not histology.
+    \item \textbf{Pre-processed Skull-Stripped Inputs:} In this initial blueprint, inputs were conformed and skull-stripped using FreeSurfer's \texttt{mri/brainmask.mgz}. In a fully autonomous clinical pipeline, an upfront brain extraction network (e.g., HD-BET or SynthStrip) must precede thickness regression.
+    \item \textbf{Single-Scanner Cohort:} OASIS-1 data were acquired on a single $1.5\text{T}$ scanner platform. Evaluating cross-scanner domain generalization on $3.0\text{T}$ datasets (e.g., ADNI, UK Biobank) represents the immediate next research phase.
+\end{enumerate}
+
+% -------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+% -------------------------------------------------------------
+In this work, we developed and validated an end-to-end deep learning framework for estimating dense cortical thickness maps directly from structural T1 MRI scans. Across 40 held-out OASIS-1 subjects evaluated in strict 3-fold cross-validation, our lightweight 2.5D-5 U-Net achieved a held-out MAE of \textbf{0.2598} $\pm$ \textbf{0.0248 mm}, outperforming the single-slice 2D baseline by $27.6\%$ ($p = 1.82 \times 10^{-12}$) and improving performance across $100\%$ of tested subjects. Furthermore, zero-shot evaluation on an independent external validation cohort of 36 subjects from OASIS-1 Disc 2 using the Fold 0 model yielded a consistent MAE of \textbf{0.2531} $\pm$ \textbf{0.0161 mm}, providing strong empirical confirmation of out-of-sample generalization. By demonstrating that through-plane slice context provides substantial spatial disambiguation without the computational burden of 3D convolutions, this work establishes 2.5D CNN regression as an effective, ultra-fast ($\approx 0.82\text{ s}$) alternative for approximating morphometric neuroimaging pipelines.
+
+% -------------------------------------------------------------
+% References
+% -------------------------------------------------------------
+\begin{thebibliography}{99}
+
+\bibitem{fischl2000measuring}
+B.~Fischl and A.~M. Dale,
+\newblock ``Measuring the thickness of the human cerebral cortex from magnetic resonance images,''
+\newblock \emph{Proceedings of the National Academy of Sciences (PNAS)}, vol.~97, no.~20, pp. 11050--11055, 2000.
+
+\bibitem{marcus2007open}
+D.~S. Marcus, T.~H. Wang, J.~Parker, J.~G. Csernansky, J.~C. Morris, and R.~L. Buckner,
+\newblock ``Open Access Series of Imaging Studies (OASIS): Cross-sectional MRI data in young, middle aged, nondemented, and demented older adults,''
+\newblock \emph{Journal of Cognitive Neuroscience}, vol.~19, no.~9, pp. 1498--1507, 2007.
+
+\bibitem{das2009registration}
+S.~R. Das, B.~B. Avants, M.~Grossman, and J.~C. Gee,
+\newblock ``Registration based cortical thickness measurement,''
+\newblock \emph{NeuroImage}, vol.~45, no.~3, pp. 867--879, 2009.
+
+\bibitem{ronneberger2015u}
+O.~Ronneberger, P.~Fischer, and T.~Brox,
+\newblock ``U-Net: Convolutional networks for biomedical image segmentation,''
+\newblock in \emph{International Conference on Medical Image Computing and Computer-Assisted Intervention (MICCAI)}, pp. 234--241, Springer, 2015.
+
+\end{thebibliography}
+
+\end{document}

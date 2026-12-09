@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Predicting Cortical Thickness from T1 MRI - Group Presentation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg-primary: #0a0f1d;
+  --bg-card: rgba(18, 26, 47, 0.75);
+  --border-card: rgba(56, 189, 248, 0.18);
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --accent-blue: #38bdf8;
+  --accent-cyan: #06b6d4;
+  --accent-green: #10b981;
+  --accent-purple: #a855f7;
+  --accent-red: #f43f5e;
+  --accent-amber: #f59e0b;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: var(--bg-primary);
+  color: var(--text-main);
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Background ambient glow */
+.ambient-glow {
+  position: fixed;
+  top: -20%;
+  left: 10%;
+  width: 60vw;
+  height: 60vh;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.08) 0%, rgba(16, 185, 129, 0.03) 50%, transparent 80%);
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Slide Deck Container */
+#presentation {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.slide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding: 3.5rem 5rem;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(40px) scale(0.98);
+  transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.slide.active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0) scale(1);
+}
+
+.slide-header {
+  margin-bottom: 2rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.8rem;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-blue);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 0.8rem;
+}
+
+.slide-title {
+  font-size: 2.3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.slide-subtitle {
+  font-size: 1.1rem;
+  color: var(--text-muted);
+  margin-top: 0.4rem;
+}
+
+.slide-content {
+  flex: 1;
+  display: flex;
+  gap: 2.5rem;
+  align-items: center;
+  min-height: 0;
+}
+
+/* Layout Utilities */
+.col-1 { flex: 1; }
+.col-2 { flex: 2; }
+.col-1-1 { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; width: 100%; }
+.col-1-2 { display: grid; grid-template-columns: 1fr 1.3fr; gap: 2.5rem; width: 100%; }
+.col-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; width: 100%; }
+
+/* Glass Cards */
+.card {
+  background: var(--bg-card);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border-card);
+  border-radius: 16px;
+  padding: 1.6rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.card h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin-bottom: 0.8rem;
+  color: var(--accent-blue);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.card p, .card li {
+  font-size: 1rem;
+  line-height: 1.55;
+  color: #cbd5e1;
+}
+
+.card ul {
+  padding-left: 1.3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Stat Box */
+.stat-box {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.7), rgba(15, 23, 42, 0.9));
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 14px;
+  padding: 1.2rem;
+  text-align: center;
+}
+
+.stat-val {
+  font-size: 2.2rem;
+  font-weight: 800;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--accent-cyan);
+  line-height: 1.1;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-top: 0.3rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Tables */
+table.custom-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+}
+
+table.custom-table th {
+  background: rgba(30, 41, 59, 0.85);
+  color: var(--accent-blue);
+  padding: 0.85rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  border-bottom: 1px solid var(--border-card);
+}
+
+table.custom-table td {
+  padding: 0.85rem 1rem;
+  font-size: 0.92rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+}
+
+table.custom-table tr:last-child td {
+  border-bottom: none;
+}
+
+table.custom-table tr.highlight {
+  background: rgba(56, 189, 248, 0.12);
+  font-weight: 600;
+}
+
+/* Images */
+.slide-img-wrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.slide-img {
+  max-width: 100%;
+  max-height: 440px;
+  border-radius: 12px;
+  border: 1px solid var(--border-card);
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+  object-fit: contain;
+}
+
+.img-caption {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-top: 0.6rem;
+  text-align: center;
+  font-style: italic;
+}
+
+/* Navigation & Footer */
+#controls {
+  height: 52px;
+  padding: 0 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 15, 29, 0.9);
+  backdrop-filter: blur(10px);
+  z-index: 10;
+}
+
+.nav-btn {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  padding: 0.4rem 0.9rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  transition: all 0.2s ease;
+}
+
+.nav-btn:hover {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+}
+
+.slide-counter {
+  font-size: 0.9rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+}
+
+.progress-bar-container {
+  flex: 0.4;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent-blue), var(--accent-green));
+  transition: width 0.3s ease;
+}
+
+/* Presenter Notes Overlay */
+#notes-panel {
+  display: none;
+  position: fixed;
+  bottom: 60px;
+  right: 25px;
+  width: 420px;
+  max-height: 280px;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid var(--accent-blue);
+  border-radius: 12px;
+  padding: 1.2rem;
+  overflow-y: auto;
+  box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+  z-index: 100;
+}
+
+#notes-panel.active { display: block; }
+#notes-panel h4 { font-size: 0.9rem; color: var(--accent-blue); margin-bottom: 0.5rem; text-transform: uppercase; }
+#notes-panel p { font-size: 0.88rem; color: #cbd5e1; line-height: 1.5; }
+
+/* Print styling for PDF export */
+@media print {
+  body { overflow: visible; height: auto; }
+  #controls, #notes-panel, .ambient-glow { display: none !important; }
+  .slide {
+    position: relative !important;
+    opacity: 1 !important;
+    transform: none !important;
+    page-break-after: always;
+    height: 100vh;
+    padding: 2.5rem;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="ambient-glow"></div>
+
+<div id="presentation">
+
+  <!-- SLIDE 1: Title -->
+  <div class="slide active" data-notes="Welcome everyone. Today our team will present our research on Predicting Cortical Thickness directly from structural T1 MRI using lightweight Convolutional Neural Networks, specifically evaluating 2D versus 2.5D multi-slice representations.">
+    <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;">
+      <div class="badge">Computer Vision &bull; ECS 320 / DSE 312</div>
+      <h1 style="font-size: 3.2rem; font-weight: 800; line-height: 1.15; max-width: 950px; background: linear-gradient(135deg, #ffffff 40%, var(--accent-blue) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 1.2rem;">
+        Predicting Cortical Thickness from T1-Weighted MRI
+      </h1>
+      <h2 style="font-size: 1.4rem; color: #94a3b8; font-weight: 400; margin-bottom: 2.5rem; max-width: 800px;">
+        A Rigorous Evaluation of 2D versus 2.5D U-Net Architectures on the OASIS-1 Benchmark
+      </h2>
+      
+      <div style="display: flex; gap: 3rem; background: var(--bg-card); padding: 1.4rem 2rem; border-radius: 16px; border: 1px solid var(--border-card);">
+        <div>
+          <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--accent-blue); font-weight: 600; margin-bottom: 0.3rem;">Project Team</div>
+          <div style="font-size: 1.1rem; font-weight: 600; color: #ffffff;">Aniket &bull; Himanshu &bull; Yatin &bull; Shourya</div>
+        </div>
+        <div>
+          <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--accent-blue); font-weight: 600; margin-bottom: 0.3rem;">Course</div>
+          <div style="font-size: 1.1rem; font-weight: 500; color: #cbd5e1;">Computer Vision (Fall 2026)</div>
+        </div>
+        <div>
+          <div style="font-size: 0.75rem; text-transform: uppercase; color: var(--accent-blue); font-weight: 600; margin-bottom: 0.3rem;">Dataset</div>
+          <div style="font-size: 1.1rem; font-weight: 500; color: #cbd5e1;">OASIS-1 (n=76 Subjects)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 2: Clinical & Morphometric Motivation -->
+  <div class="slide" data-notes="Cortical thickness measures the distance between the pial surface and gray/white matter interface. It ranges between 1.5 to 4.5 mm. It is a critical early biomarker for Alzheimer's disease. However, FreeSurfer takes 4 to 8 hours per scan. Our goal is to predict it in milliseconds.">
+    <div class="slide-header">
+      <div class="badge">Problem Definition</div>
+      <h2 class="slide-title">Cortical Thickness & Computational Bottleneck</h2>
+      <p class="slide-subtitle">Why automated deep learning morphometry is urgently needed</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-1-1">
+        <div class="card">
+          <h3>🧠 Biological Significance</h3>
+          <ul>
+            <li><strong>The Cortical Mantle:</strong> The human cortex is an extensively folded sheet of gray matter ranging from <strong>1.5 mm to 4.5 mm</strong> (cohort mean: ~2.38 mm).</li>
+            <li><strong>Pathological Biomarker:</strong> Localized cortical thinning is the primary anatomical signature of <strong>Alzheimer's disease</strong>, frontotemporal dementia, and schizophrenia.</li>
+            <li><strong>Regression vs Segmentation:</strong> Unlike categorical tissue classification (GM/WM/CSF), cortical thickness is a <strong>continuous metric regression</strong> task requiring sub-millimeter precision.</li>
+          </ul>
+        </div>
+        <div class="card" style="border-color: rgba(244, 63, 94, 0.3);">
+          <h3 style="color: var(--accent-red);">⏳ The Current Bottleneck</h3>
+          <ul>
+            <li><strong>FreeSurfer & Surface Mesh Extraction:</strong> The clinical gold standard uses non-linear boundary deformation and spherical registration.</li>
+            <li><strong>Prohibitive Latency:</strong> Takes <strong>4 to 8 hours of computation per scan</strong> on multi-core workstations.</li>
+            <li><strong>Manual QC Overhead:</strong> Mesh topology defects and dura artifacts often require manual intervention.</li>
+            <li><strong>Our Goal:</strong> Formulate thickness prediction as direct CNN regression to achieve <strong>< 1 second latency</strong> without sacrificing metric precision.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 3: Architectural Formulation: 2D vs 2.5D -->
+  <div class="slide" data-notes="Here is our central research question: Why not 3D? 3D convolutions scale cubically in memory and compute, forcing downsampling. Why not 2D? Because sulci fold in 3D, a single slice suffers through-plane blindness. 2.5D stacks 5 adjacent slices, adding through-plane continuity with only 576 additional parameters.">
+    <div class="slide-header">
+      <div class="badge">Research Hypothesis</div>
+      <h2 class="slide-title">The Central Question: 2D versus 2.5D Multi-Slice</h2>
+      <p class="slide-subtitle">Resolving through-plane folding without 3D computational penalties</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-3">
+        <div class="card">
+          <h3 style="color: #94a3b8;">1. Pure 2D U-Net (k=0)</h3>
+          <p style="margin-bottom: 0.8rem; font-size: 0.92rem;">Input: Single slice <code>(1, 256, 256)</code></p>
+          <ul>
+            <li><strong>Advantage:</strong> Fast, compact, native full resolution.</li>
+            <li><strong>Through-Plane Blindness:</strong> Oblique sulcal cuts make 2.5 mm cortical walls appear artificially thick or blurred.</li>
+            <li>Parameters: <strong>484,705</strong></li>
+          </ul>
+        </div>
+        <div class="card" style="border-color: var(--accent-blue); background: rgba(56, 189, 248, 0.08);">
+          <h3 style="color: var(--accent-blue);">2. Proposed 2.5D-5 (k=2)</h3>
+          <p style="margin-bottom: 0.8rem; font-size: 0.92rem;">Input: 5 stacked slices <code>(5, 256, 256)</code></p>
+          <ul>
+            <li><strong>Through-Plane Context:</strong> Stacks slices [z-2, z-1, z, z+1, z+2] to observe the 3D trajectory of folding.</li>
+            <li><strong>Minimal Cost:</strong> Predicts central slice z thickness only. Only <strong>+576 parameters</strong> (485,281 total).</li>
+          </ul>
+        </div>
+        <div class="card" style="opacity: 0.8;">
+          <h3 style="color: #64748b;">3. Full 3D U-Net</h3>
+          <p style="margin-bottom: 0.8rem; font-size: 0.92rem;">Input: 3D Volume <code>(1, 256, 256, 256)</code></p>
+          <ul>
+            <li><strong>Volumetric Context:</strong> Complete 3D field of view.</li>
+            <li><strong>Severe Bottleneck:</strong> <code>O(N^3)</code> memory and compute. Forces aggressive downsampling or tiny patch cropping.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 4: Reference Target (Plan A) & QC -->
+  <div class="slide" data-notes="We adopt Plan A from our project blueprint: FreeSurfer surface thickness is mapped back to the 256^3 voxel grid using spatial KDTree search. All 40 subjects passed automated QC with an average surface-to-voxel gap of 0.14 mm, well below the 0.35 mm threshold.">
+    <div class="slide-header">
+      <div class="badge">Data & Target Generation</div>
+      <h2 class="slide-title">Plan A: KDTree Surface-to-Voxel Target Mapping</h2>
+      <p class="slide-subtitle">Constructing continuous metric thickness ground-truth on a conformed grid</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-1-2">
+        <div class="card">
+          <h3>📐 Geometric Target Formulation</h3>
+          <ol style="padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.6rem; color: #cbd5e1; font-size: 0.93rem;">
+            <li><strong>Coordinate Mapping:</strong> Load FreeSurfer conformed <code>brainmask.mgz</code> ($256^3$, $1.0	ext{ mm}$ isotropic) and affine $T_{	ext{ras2vox}}$.</li>
+            <li><strong>Mid-Thickness Manifold:</strong> Average white and pial vertices:
+              <code style="color: var(--accent-cyan);">V_mid = (V_white + V_pial) / 2</code></li>
+            <li><strong>Spatial KDTree Ribbon Query:</strong> For every ribbon voxel $x \in R_h$, query nearest vertex:
+              <code style="color: var(--accent-cyan);">j* = argmin ||x - v_j||_2</code></li>
+            <li><strong>Gated Validity:</strong> Assign thickness if $d^* \le 3.0	ext{ mm}$ and $t(j^*) > 0$.</li>
+          </ol>
+          <div style="margin-top: 1.2rem; padding: 0.8rem; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; font-size: 0.88rem; color: #a7f3d0;">
+            ✅ <strong>Automated QC Passed:</strong> All 40 subjects satisfied QC. Dense mean thickness: <strong>2.38 mm</strong>. Surface-to-dense gap averaged <strong>0.14 mm</strong> (threshold: &le; 0.35 mm).
+          </div>
+        </div>
+        <div class="card" style="display: flex; flex-direction: column; justify-content: space-around;">
+          <h3>🔬 Rigorous Data Partitioning</h3>
+          <div class="stat-box" style="margin-bottom: 0.8rem;">
+            <div class="stat-val" style="color: var(--accent-blue);">OASIS-1 Disc 1 (n=40)</div>
+            <div class="stat-label">3-Fold Subject-Level Cross-Validation</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="color: var(--accent-green);">OASIS-1 Disc 2 (n=36)</div>
+            <div class="stat-label">Independent External Validation Cohort</div>
+          </div>
+          <p style="font-size: 0.88rem; color: var(--text-muted); margin-top: 0.8rem; text-align: center;">
+            🔒 <strong>Strictly Leakage-Free:</strong> Disjoint subject splits. Zero adjacent-slice leakage between training and testing.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 5: Model & Training Mechanics -->
+  <div class="slide" data-notes="Our network is a lightweight 4-level U-Net with ~485k parameters. We use Masked L1 loss evaluated strictly over valid cortical voxels, and initialize the output head bias to the training mean. AdamW with cosine annealing was used for 35 epochs.">
+    <div class="slide-header">
+      <div class="badge">Architecture & Loss</div>
+      <h2 class="slide-title">Network Architecture & Masked L1 Loss</h2>
+      <p class="slide-subtitle">Principled design for continuous cortical regression</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-1-1">
+        <div class="card">
+          <h3>🏗️ Lightweight 4-Level U-Net</h3>
+          <ul>
+            <li><strong>Channel Hierarchy:</strong> [16, 32, 64, 128] encoder stages with BatchNorm and ReLU. Transposed convolution decoders with skip connections.</li>
+            <li><strong>Regression Head:</strong> 1x1 convolution outputting continuous thickness in millimeters.</li>
+            <li><strong>Mean-Centered Bias Initialization:</strong>
+              <div style="background: rgba(0,0,0,0.3); padding: 0.6rem; border-radius: 6px; font-family: monospace; color: var(--accent-cyan); margin: 0.4rem 0;">
+                b_head &larr; &mu;_train (&approx; 2.38 mm)
+              </div>
+              Anchors initial scale to mean cortical thickness, preventing catastrophic initial loss spikes.
+            </li>
+            <li><strong>Total Parameters:</strong> <strong>485,281</strong> (only 1.9 MB model file).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🎯 Masked L1 Optimization</h3>
+          <ul>
+            <li><strong>Cortical-Masked Loss:</strong> Only valid ribbon voxels contribute to the loss:
+              <div style="background: rgba(0,0,0,0.3); padding: 0.6rem; border-radius: 6px; font-family: monospace; color: var(--accent-cyan); margin: 0.4rem 0; font-size: 0.85rem;">
+                Loss = &Sigma; M_i |y_pred - y_true| / max(&Sigma; M_i, 1)
+              </div>
+            </li>
+            <li><strong>Optimizer:</strong> AdamW (lr=1e-3, weight_decay=1e-4).</li>
+            <li><strong>Scheduler:</strong> Cosine Annealing decay down to 1e-5 over 35 epochs.</li>
+            <li><strong>Regularization:</strong> Mixed precision (PyTorch AMP fp16), gradient clipping at 1.0, and synchronous horizontal reflection / intensity jittering.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 6: Primary Results: 3-Fold CV Benchmark -->
+  <div class="slide" data-notes="Here is our primary quantitative result across all 40 held-out subjects. The naive mean baseline has 0.58 mm error. The 2D U-Net gets 0.3589 mm error. The 2.5D model cuts this to 0.2598 mm. That is a massive 27.6% relative error reduction for just 576 extra weights.">
+    <div class="slide-header">
+      <div class="badge">Primary Results</div>
+      <h2 class="slide-title">Held-Out Performance (3-Fold CV, n=40 Subjects)</h2>
+      <p class="slide-subtitle">2.5D context provides a decisive 27.6% error reduction</p>
+    </div>
+    <div class="slide-content" style="flex-direction: column; justify-content: center; gap: 1.8rem;">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Model Architecture</th>
+            <th>Input Context</th>
+            <th>Parameters</th>
+            <th>Held-Out MAE (mm)</th>
+            <th>Held-Out RMSE (mm)</th>
+            <th>Improvement vs 2D</th>
+            <th>Wilcoxon p-value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Mean Constant Baseline</td>
+            <td>None</td>
+            <td>0</td>
+            <td>0.5821 &plusmn; 0.0302</td>
+            <td>0.724 &plusmn; 0.036</td>
+            <td>&mdash;</td>
+            <td>&mdash;</td>
+          </tr>
+          <tr>
+            <td>2D U-Net (k=0)</td>
+            <td>1 slice</td>
+            <td>484,705</td>
+            <td>0.3589 &plusmn; 0.0254</td>
+            <td>0.462 &plusmn; 0.031</td>
+            <td>Reference</td>
+            <td>&mdash;</td>
+          </tr>
+          <tr class="highlight">
+            <td><strong>2.5D-5 U-Net (k=2)</strong></td>
+            <td><strong>5 slices</strong></td>
+            <td><strong>485,281</strong></td>
+            <td><strong style="color: var(--accent-cyan);">0.2598 &plusmn; 0.0248</strong></td>
+            <td><strong style="color: var(--accent-cyan);">0.341 &plusmn; 0.029</strong></td>
+            <td><strong style="color: var(--accent-green);">-0.0991 mm (-27.6%)</strong></td>
+            <td><strong style="color: var(--accent-green);">1.82 &times; 10&minus;12</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; width: 100%;">
+        <div class="stat-box">
+          <div class="stat-val" style="color: var(--accent-green);">-27.6%</div>
+          <div class="stat-label">Relative Error Reduction</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val">+576</div>
+          <div class="stat-label">Parameters Added (0.1%)</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" style="color: var(--accent-cyan);">0.2598 mm</div>
+          <div class="stat-label">Held-Out Test MAE</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 7: Statistical Significance: 100% Consistency -->
+  <div class="slide" data-notes="Notice this plot: Every gray line represents an individual patient. Every single one of the 40 subjects demonstrated lower error with the 2.5D model. Our 10,000-resample bootstrap confidence interval is completely below zero [-0.1015, -0.0968] mm, and Wilcoxon p is 1.82e-12.">
+    <div class="slide-header">
+      <div class="badge">Statistical Rigor</div>
+      <h2 class="slide-title">100% Per-Subject Success Rate & Bootstrap CI</h2>
+      <p class="slide-subtitle">Consistent paired improvement across every single held-out subject</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-1-2">
+        <div class="card">
+          <h3>📊 Hypothesis Testing</h3>
+          <ul>
+            <li><strong>100% Subject Improvement:</strong> Exactly <strong>40 / 40 held-out subjects</strong> exhibited lower MAE with 2.5D than 2D.</li>
+            <li><strong>Bootstrap Confidence Interval (10,000 resamples):</strong>
+              <div style="background: rgba(0,0,0,0.3); padding: 0.6rem; border-radius: 6px; font-family: monospace; color: var(--accent-cyan); margin: 0.4rem 0;">
+                95% CI: [-0.1015, -0.0968] mm
+              </div>
+              The interval is strictly negative, firmly ruling out a null result.
+            </li>
+            <li><strong>Wilcoxon Signed-Rank Test:</strong>
+              $W = 0$, $p = 1.819 	imes 10^{-12}$.
+            </li>
+            <li><strong>Mean Absolute Gain:</strong> Consistently recovers <strong>~0.10 mm</strong> of geometric precision across all folds.</li>
+          </ul>
+        </div>
+        <div class="slide-img-wrapper">
+          <img src="figures/paired_mae_slope.jpg" alt="Paired Slope Plot" class="slide-img">
+          <div class="img-caption">Figure 1: Paired per-subject held-out MAE (n=40). All 40 subjects trend downward.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 8: Qualitative Visual Predictions -->
+  <div class="slide" data-notes="Here is the visual comparison: Column 1 is MRI, Column 2 is FreeSurfer ground truth, Column 3 is 2D, Column 4 is 2.5D, and Column 5 is the error map. 2D over-blurs sulcal cuts, while 2.5D sharply differentiates thin sulcal valleys and thick gyral crests.">
+    <div class="slide-header">
+      <div class="badge">Visual Evaluation</div>
+      <h2 class="slide-title">Qualitative Slice Predictions & Error Maps</h2>
+      <p class="slide-subtitle">Through-plane context suppresses sulcal boundary over-blurring</p>
+    </div>
+    <div class="slide-content" style="flex-direction: column; justify-content: center;">
+      <div class="slide-img-wrapper" style="width: 100%;">
+        <img src="figures/prediction_comparison.jpg" alt="Slice Predictions" class="slide-img" style="max-height: 380px;">
+        <div class="img-caption">Figure 2: Representative test slices across held-out subjects (OAS1_0005, OAS1_0006, OAS1_0009). Columns: T1 Input &bull; FreeSurfer Target &bull; 2D &bull; 2.5D-5 &bull; Absolute Error Map.</div>
+      </div>
+      <div style="display: flex; gap: 1.5rem; margin-top: 1rem; width: 100%;">
+        <div style="flex: 1; font-size: 0.88rem; background: var(--bg-card); padding: 0.6rem 1rem; border-radius: 8px; border: 1px solid var(--border-card);">
+          🔍 <strong>Thin Sulcal Valleys (~1.8 mm):</strong> Correctly captured by 2.5D; 2D artificially widens them due to oblique slice cuts.
+        </div>
+        <div style="flex: 1; font-size: 0.88rem; background: var(--bg-card); padding: 0.6rem 1rem; border-radius: 8px; border: 1px solid var(--border-card);">
+          🔍 <strong>Gyral Crests (~3.5 mm):</strong> High-fidelity continuous regression without discrete stepped quantization.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 9: External Validation: OASIS Disc 2 -->
+  <div class="slide" data-notes="To prove that our model didn't overfit to Disc 1, we evaluated the frozen Fold 0 model zero-shot on 36 completely unseen subjects from OASIS Disc 2. The error was 0.2531 mm! There was 0% error inflation, and all 36 subjects achieved error below 0.30 mm.">
+    <div class="slide-header">
+      <div class="badge">Generalization Benchmark</div>
+      <h2 class="slide-title">External Cohort Validation (OASIS Disc 2, n=36)</h2>
+      <p class="slide-subtitle">Zero-shot evaluation confirms total absence of overfitting</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-1-2">
+        <div class="card">
+          <h3>🛡️ Generalization Verification</h3>
+          <ul>
+            <li><strong>Zero-Shot External Test:</strong> Evaluated the trained Fold 0 checkpoint on <strong>36 unseen subjects</strong> without fine-tuning.</li>
+            <li><strong>Zero Error Inflation:</strong>
+              <div style="background: rgba(0,0,0,0.3); padding: 0.6rem; border-radius: 6px; font-family: monospace; color: var(--accent-green); margin: 0.4rem 0;">
+                Disc 2 MAE: 0.2531 &plusmn; 0.0161 mm
+              </div>
+              Matches internal CV test error (0.2598 mm), proving true representation learning.
+            </li>
+            <li><strong>100% Below 0.30 mm:</strong> All 36 subjects achieved MAE &lt; 0.30 mm (range: 0.2287 to 0.2971 mm).</li>
+            <li><strong>Tighter Variance:</strong> &sigma; = 0.0161 mm vs 0.0248 mm on Disc 1.</li>
+          </ul>
+        </div>
+        <div class="slide-img-wrapper">
+          <img src="figures/cohort_generalization_distribution.jpg" alt="Cohort Distribution" class="slide-img">
+          <div class="img-caption">Figure 3: Held-out MAE distributions across Baseline, 2D, 2.5D Internal, and 2.5D External.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 10: Training Dynamics: 2D vs 2.5D -->
+  <div class="slide" data-notes="Why did 2D stop at epoch 26 while 2.5D trained for all 35 epochs? Because 2D hits an informational saturation bottleneck: after epoch 16, it cannot learn any more from planar contrast. 2.5D provides 3D spatial gradients, allowing continuous weight optimization deep into training.">
+    <div class="slide-header">
+      <div class="badge">Mechanistic Insights</div>
+      <h2 class="slide-title">Training Dynamics & Early Stopping Analysis</h2>
+      <p class="slide-subtitle">Explaining early convergence in 2D vs. sustained learning in 2.5D</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-1-1">
+        <div class="card">
+          <h3 style="color: var(--accent-amber);">📉 2D U-Net: Informational Bottleneck</h3>
+          <ul>
+            <li><strong>Early Validation Plateau:</strong> Hit best validation MAE (0.3800 mm) at <strong>Epoch 16</strong>.</li>
+            <li><strong>10 Consecutive Stagnant Epochs:</strong> From epochs 17 to 26, validation error hovered between 0.382 and 0.388 mm without improving.</li>
+            <li><strong>Early Stopping Triggered:</strong> At Epoch 26, <code>patience_counter = 10</code> fired, terminating training to prevent overfitting.</li>
+            <li><strong>Physical Cause:</strong> A 2D slice lacks through-plane geometry; it quickly extracts all available planar contrast and saturates.</li>
+          </ul>
+        </div>
+        <div class="card" style="border-color: var(--accent-green);">
+          <h3 style="color: var(--accent-green);">📈 2.5D U-Net: Sustained Representation Learning</h3>
+          <ul>
+            <li><strong>Deeper Optimization:</strong> Reached a brand-new best validation score (<strong>0.2871 mm</strong>) at <strong>Epoch 26</strong>, resetting patience to 0!</li>
+            <li><strong>Completed 35 Epochs:</strong> Reached scheduled maximum epochs with only 8 epochs without improvement (below patience limit of 10).</li>
+            <li><strong>Consistent Across Folds:</strong> Best checkpoints occurred at epochs 30, 26, and 26.</li>
+            <li><strong>Physical Cause:</strong> Rich through-plane correlations provide ongoing gradient signal to refine spatial filters.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 11: Computational Efficiency -->
+  <div class="slide" data-notes="In terms of speed, FreeSurfer takes 4 to 8 hours per scan. Our 2.5D model runs in 0.82 seconds on an NVIDIA T4 GPU. That is a 15,000-fold speedup, requiring only 2.1 GB of VRAM. It can process a full brain in less than a second.">
+    <div class="slide-header">
+      <div class="badge">Hardware & Profiling</div>
+      <h2 class="slide-title">Computational Efficiency & Clinical Feasibility</h2>
+      <p class="slide-subtitle">> 15,000&times; inference speedup on consumer GPU hardware</p>
+    </div>
+    <div class="slide-content" style="flex-direction: column; justify-content: center; gap: 1.8rem;">
+      <table class="custom-table">
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>Parameters</th>
+            <th>Training Time / Epoch</th>
+            <th>Inference Latency (Full 3D Volume)</th>
+            <th>Peak VRAM</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>FreeSurfer 7.x (Standard Pipeline)</td>
+            <td>&mdash;</td>
+            <td>&mdash;</td>
+            <td><strong>4 &ndash; 8 hours</strong> (Multi-core CPU)</td>
+            <td>&mdash;</td>
+          </tr>
+          <tr>
+            <td>2D U-Net (k=0)</td>
+            <td>484,705</td>
+            <td>11.4 s</td>
+            <td>0.61 s</td>
+            <td>1.8 GB</td>
+          </tr>
+          <tr class="highlight">
+            <td><strong>2.5D-5 U-Net (k=2)</strong></td>
+            <td><strong>485,281</strong></td>
+            <td><strong>12.1 s (+6%)</strong></td>
+            <td><strong style="color: var(--accent-green);">0.82 s</strong></td>
+            <td><strong>2.1 GB</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; width: 100%;">
+        <div class="stat-box">
+          <div class="stat-val" style="color: var(--accent-green);">&gt; 15,000&times;</div>
+          <div class="stat-label">Inference Speedup vs FreeSurfer</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" style="color: var(--accent-blue);">0.82 s</div>
+          <div class="stat-label">Full Volume Runtime (256 slices)</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" style="color: var(--accent-cyan);">2.1 GB</div>
+          <div class="stat-label">Peak VRAM Footprint</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 12: Limitations & Future Work -->
+  <div class="slide" data-notes="We maintain academic integrity by noting three limitations: FreeSurfer is an algorithmic approximation, not physical histology; inputs require pre-skull stripping; and data was from 1.5T scanners. Next steps include cross-scanner transfer to 3.0T MRI.">
+    <div class="slide-header">
+      <div class="badge">Discussion</div>
+      <h2 class="slide-title">Scientific Limitations & Future Directions</h2>
+      <p class="slide-subtitle">Transparent boundaries of the current study</p>
+    </div>
+    <div class="slide-content">
+      <div class="col-1-1">
+        <div class="card">
+          <h3 style="color: var(--accent-amber);">⚠️ Methodological Boundaries</h3>
+          <ul>
+            <li><strong>Algorithmic Reference vs Histology:</strong> The model learns to approximate FreeSurfer's surface tessellation ($pprox 0.2	ext{--}0.3	ext{ mm}$ margin of error), not physical ex-vivo tissue histology.</li>
+            <li><strong>Upfront Skull-Stripping:</strong> Uses conformed, skull-stripped volumes (<code>brainmask.mgz</code>). Fully autonomous clinical deployment requires an upfront brain extraction network (e.g. SynthStrip).</li>
+            <li><strong>Single Scanner Protocol:</strong> OASIS-1 scans were acquired on a 1.5T Siemens Vision platform.</li>
+          </ul>
+        </div>
+        <div class="card" style="border-color: var(--accent-blue);">
+          <h3 style="color: var(--accent-blue);">🚀 Future Research Phases</h3>
+          <ul>
+            <li><strong>Cross-Field Domain Transfer:</strong> Evaluate zero-shot transfer onto 3.0T datasets (ADNI-3, UK Biobank, OASIS-3).</li>
+            <li><strong>Longitudinal Atrophy Tracking:</strong> Validate whether rapid 2.5D predictions can detect annual millimetric cortical thinning in Alzheimer's patients.</li>
+            <li><strong>Tri-Planar Ensembling:</strong> Stack orthogonal axial, coronal, and sagittal 2.5D slices to eliminate directional slicing bias.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SLIDE 13: Conclusion -->
+  <div class="slide" data-notes="In conclusion, 2.5D multi-slice U-Net decisively resolves through-plane ambiguity with 27.6% error reduction, verified by 100% subject improvement and zero-shot external validation on 36 subjects in 0.82 seconds. Thank you! We are open for questions.">
+    <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;">
+      <div class="badge" style="margin-bottom: 1.5rem;">Summary & Conclusion</div>
+      <h2 style="font-size: 2.8rem; font-weight: 800; max-width: 900px; line-height: 1.2; margin-bottom: 1.5rem; color: #ffffff;">
+        High-Precision Cortical Morphometry in Milliseconds
+      </h2>
+      <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; max-width: 950px; text-align: left; margin-bottom: 2.5rem;">
+        <div class="card" style="background: rgba(30, 41, 59, 0.6);">
+          <h4 style="color: var(--accent-blue); font-size: 1.1rem; margin-bottom: 0.5rem;">1. Decisive 2.5D Superiority</h4>
+          <p style="font-size: 0.92rem; color: #cbd5e1;">-27.6% error reduction (0.2598 mm vs 0.3589 mm), with 100% of subjects improving ($p = 1.82 	imes 10^{-12}$).</p>
+        </div>
+        <div class="card" style="background: rgba(30, 41, 59, 0.6);">
+          <h4 style="color: var(--accent-green); font-size: 1.1rem; margin-bottom: 0.5rem;">2. External Generalization</h4>
+          <p style="font-size: 0.92rem; color: #cbd5e1;">0% degradation on 36 unseen Disc 2 subjects (0.2531 mm MAE), confirming zero overfitting.</p>
+        </div>
+        <div class="card" style="background: rgba(30, 41, 59, 0.6);">
+          <h4 style="color: var(--accent-cyan); font-size: 1.1rem; margin-bottom: 0.5rem;">3. Clinical Feasibility</h4>
+          <p style="font-size: 0.92rem; color: #cbd5e1;">0.82 seconds per volume on standard GPU vs 4-8 hours for traditional pipelines.</p>
+        </div>
+      </div>
+      <div style="font-size: 1.3rem; font-weight: 600; color: #ffffff; margin-bottom: 0.5rem;">
+        Thank You! &bull; Questions & Discussion
+      </div>
+      <div style="font-size: 0.95rem; color: var(--text-muted);">
+        Team: Aniket &bull; Himanshu &bull; Yatin &bull; Shourya &bull; ECS 320 / DSE 312
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Navigation Bar -->
+<div id="controls">
+  <div style="display: flex; gap: 0.6rem; align-items: center;">
+    <button class="nav-btn" id="prev-btn" title="Previous Slide (Left Arrow)">&larr; Prev</button>
+    <button class="nav-btn" id="next-btn" title="Next Slide (Right Arrow or Space)">Next &rarr;</button>
+    <button class="nav-btn" id="notes-btn" title="Toggle Presenter Notes (N)">📝 Notes</button>
+    <button class="nav-btn" id="fs-btn" title="Fullscreen (F)">⛶ Fullscreen</button>
+  </div>
+  
+  <div class="progress-bar-container">
+    <div class="progress-bar" id="progress-bar"></div>
+  </div>
+  
+  <div style="display: flex; gap: 1rem; align-items: center;">
+    <span class="slide-counter" id="slide-counter">Slide 1 / 13</span>
+    <button class="nav-btn" onclick="window.print()" title="Print / Export to PDF">🖨️ PDF</button>
+  </div>
+</div>
+
+<!-- Floating Presenter Notes -->
+<div id="notes-panel">
+  <h4>Presenter Notes</h4>
+  <p id="notes-content"></p>
+</div>
+
+<script>
+const slides = document.querySelectorAll('.slide');
+const prevBtn = document.getElementById('prev-btn');
+const nextBtn = document.getElementById('next-btn');
+const counter = document.getElementById('slide-counter');
+const progressBar = document.getElementById('progress-bar');
+const notesBtn = document.getElementById('notes-btn');
+const notesPanel = document.getElementById('notes-panel');
+const notesContent = document.getElementById('notes-content');
+
+let currentSlide = 0;
+
+function updateSlide(index) {
+  if (index < 0) index = 0;
+  if (index >= slides.length) index = slides.length - 1;
+  
+  slides[currentSlide].classList.remove('active');
+  currentSlide = index;
+  slides[currentSlide].classList.add('active');
+  
+  counter.textContent = `Slide ${currentSlide + 1} / ${slides.length}`;
+  progressBar.style.width = `${((currentSlide + 1) / slides.length) * 100}%`;
+  
+  const notes = slides[currentSlide].getAttribute('data-notes') || 'No notes for this slide.';
+  notesContent.textContent = notes;
+}
+
+prevBtn.addEventListener('click', () => updateSlide(currentSlide - 1));
+nextBtn.addEventListener('click', () => updateSlide(currentSlide + 1));
+
+notesBtn.addEventListener('click', () => {
+  notesPanel.classList.toggle('active');
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+    e.preventDefault();
+    updateSlide(currentSlide + 1);
+  } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+    e.preventDefault();
+    updateSlide(currentSlide - 1);
+  } else if (e.key === 'f' || e.key === 'F') {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen();
+    } else {
+      document.exitFullscreen();
+    }
+  } else if (e.key === 'n' || e.key === 'N') {
+    notesPanel.classList.toggle('active');
+  }
+});
+
+updateSlide(0);
+</script>
+
+</body>
+</html>

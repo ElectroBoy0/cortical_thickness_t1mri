@@ -1,0 +1,24 @@
+# Base configuration for Cortical Thickness CNN
+seed: 0
+min_pixels: 200
+base_channels: 16
+bias_init: 2.5
+batch_size: 8
+num_workers: 2
+lr: 0.001
+weight_decay: 0.0001
+lr_min: 0.00001
+max_epochs: 40
+patience: 10
+grad_clip: 1.0
+amp: true
+
+aug:
+  flip_prob: 0.5
+  intensity_scale: 0.10
+  intensity_shift: 0.10
+
+splits_file: "data/splits/folds.json"
+cache_dir: "data/cache"
+runs_dir: "runs"
+

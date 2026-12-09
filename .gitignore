@@ -1,0 +1,48 @@
+# Raw OASIS-1 / FreeSurfer MRI datasets & large archives (never commit)
+disc1 2/
+disc1 2.zip
+disc2/
+*.zip
+*.tar.gz
+*.mgz
+*.nii
+*.nii.gz
+
+# Preprocessed volume caches
+results/cache/
+**/cache/
+*.npy
+*.npz
+
+# Duplicate root drafts (final annotated versions live in final_project_/)
+/cortical-thickness-research_.ipynb
+/finalreport_.pdf
+
+# Python virtual environments & bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Matplotlib / temp / OS clutter
+.DS_Store
+**/.DS_Store
+*.log
+tmp/
+.mpl_config/
+
+# LaTeX build intermediates
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.toc
+*.nav
+*.snm
+*.vrb
