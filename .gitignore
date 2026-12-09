@@ -22,6 +22,11 @@ results/cache/
 slides/
 Cortical Thickness from T1 MRI Implementation Plan and Blueprint_updated.pdf
 
+# Redundant / superseded files inside thickness-cnn/
+thickness-cnn/disc2_external_validation.csv
+thickness-cnn/notebooks/run_kaggle.ipynb
+thickness-cnn/report/main.pdf
+
 # Python virtual environments & bytecode
 .venv/
 venv/
