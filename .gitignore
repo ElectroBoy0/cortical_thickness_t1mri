@@ -18,13 +18,8 @@ results/cache/
 /cortical-thickness-research_.ipynb
 /finalreport_.pdf
 
-# Presentation slides (keep slides/figures/) and implementation plan blueprint
-slides/build_slides_pdf.py
-slides/index.html
-slides/presentation.md
-slides/slides.pdf
-slides/slides.tex
-slides/unet_2_5d_architecture.png
+# Presentation slides (figures live in root figures/) and implementation plan blueprint
+slides/
 Cortical Thickness from T1 MRI Implementation Plan and Blueprint_updated.pdf
 
 # Python virtual environments & bytecode
