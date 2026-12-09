@@ -22,40 +22,6 @@ This project formulates cortical thickness estimation from structural T1-weighte
 
 ---
 
-## Repository Structure
-
-```text
-.
-├── final_project_/
-│   ├── cortical-thickness-research_.ipynb   # Annotated end-to-end Kaggle notebook with outputs
-│   ├── finalreport_.pdf                     # Compiled final academic report (12 pages)
-│   └── unet_2_5d_architecture.png           # 2.5D U-Net architecture diagram
-├── thickness-cnn/
-│   ├── configs/base.yaml                    # Hyperparameters and training config
-│   ├── src/thickness/                       # Modular Python package (Plan A targets, U-Net, train, eval)
-│   ├── tests/test_pipeline.py               # Pipeline unit tests
-│   ├── notebooks/run_kaggle.ipynb           # Standalone Kaggle training notebook
-│   ├── report/                              # LaTeX source (main.tex), PDF, and figures
-│   ├── requirements.txt                     # Python dependencies
-│   └── README.md                            # CLI quickstart instructions
-├── slides/
-│   ├── index.html                           # Interactive HTML presentation deck
-│   ├── slides.pdf                           # Widescreen presentation PDF
-│   ├── slides.tex / build_slides_pdf.py     # LaTeX slide source & builder
-│   └── presentation.md                      # Markdown presentation notes
-├── results/
-│   ├── metrics.csv                          # Per-subject 3-fold CV results (n=40)
-│   ├── disc2_external_validation.csv        # External validation results (n=36)
-│   ├── paired_mae_slope.png                 # Paired 2D vs 2.5D slope chart
-│   ├── prediction_comparison.png            # Qualitative slice prediction maps
-│   └── kaggle/working/runs/                 # Trained fold checkpoints (best.pt) & training logs
-└── generate_architecture_diagram.py         # Script to render the 2.5D U-Net diagram
-```
-
-*(Note: Raw OASIS-1 FreeSurfer MRI volumes and `.npy` slice caches are excluded via `.gitignore` due to size.)*
-
----
-
 ## Setup & Usage
 
 See [`thickness-cnn/README.md`](thickness-cnn/README.md) for full CLI commands to build Plan A targets, generate leak-free subject splits, run `pytest`, train 2D/2.5D U-Nets, and evaluate held-out folds.
