@@ -24,4 +24,4 @@ This project formulates cortical thickness estimation from structural T1-weighte
 
 ## Setup & Usage
 
-See [`thickness-cnn/README.md`](thickness-cnn/README.md) for full CLI commands to build Plan A targets, generate leak-free subject splits, run `pytest`, train 2D/2.5D U-Nets, and evaluate held-out folds.
+See [`thickness-cnn/README.md`](thickness-cnn/README.md) for full CLI commands to build voxel-wise targets, generate leak-free subject splits, run `pytest`, train 2D/2.5D U-Nets, and evaluate held-out folds.
